@@ -107,9 +107,24 @@ fn setup_app_menu(app: &AppHandle) -> tauri::Result<()> {
         true,
         &[&update, &PredefinedMenuItem::separator(app)?, &quit],
     )?;
+    // 标准「编辑」菜单：没有它，WebView 里的 ⌘C/⌘V/⌘X/⌘A 等快捷键不生效
+    let edit_menu = Submenu::with_items(
+        app,
+        "编辑",
+        true,
+        &[
+            &PredefinedMenuItem::undo(app, None)?,
+            &PredefinedMenuItem::redo(app, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::cut(app, None)?,
+            &PredefinedMenuItem::copy(app, None)?,
+            &PredefinedMenuItem::paste(app, None)?,
+            &PredefinedMenuItem::select_all(app, None)?,
+        ],
+    )?;
     let service_menu = Submenu::with_items(app, "服务", true, &[&toggle, &restart, &logs])?;
 
-    let menu = Menu::with_items(app, &[&app_menu, &service_menu])?;
+    let menu = Menu::with_items(app, &[&app_menu, &edit_menu, &service_menu])?;
     app.set_menu(menu)?;
     Ok(())
 }
