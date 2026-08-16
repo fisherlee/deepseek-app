@@ -1,0 +1,33 @@
+# 依赖
+node_modules/
+.tmp-deps/
+.npm-cache/
+.cargo-tmp/
+
+# Swift 构建缓存/临时目录（渲染图标时生成）
+.swift-module-cache/
+.swift-tmp/
+.preview/
+
+# 开发遗留（本地临时清单测试服务器，含本机路径，不入库）
+.tmp-manifest-server.mjs
+
+# Rust（工作区内安装，避免写 ~/.cargo 被沙箱拦截）
+.rustup/
+.cargo/
+
+# 构建日志
+*.log
+
+# Tauri 构建产物
+src-tauri/target/
+src-tauri/gen/
+# 由 `tauri icon` 生成
+src-tauri/icons/
+
+# 构建期资源（Node 运行时 + 依赖压缩包，体积大，不入库）
+src-tauri/node/
+src-tauri/runtime-assets/
+
+# macOS
+.DS_Store

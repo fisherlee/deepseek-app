@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>设置 - 检查更新</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif;
+      background: linear-gradient(160deg, #0b1220 0%, #101a33 55%, #0d2b45 100%);
+      color: #e2e8f0;
+      min-height: 100vh;
+      padding: 24px;
+    }
+    h1 { font-size: 18px; margin-bottom: 18px; display: flex; align-items: center; gap: 10px; }
+    h1 .logo {
+      width: 30px; height: 30px; border-radius: 8px; font-size: 15px; font-weight: 800;
+      background: linear-gradient(135deg, #1e3a8a, #0ea5e9);
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .card {
+      background: rgba(15, 23, 42, 0.7); border: 1px solid #1e293b; border-radius: 12px;
+      padding: 16px; margin-bottom: 14px;
+    }
+    .row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; font-size: 13px; }
+    .row .label { color: #94a3b8; }
+    .row .val { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+    .muted { color: #64748b; font-size: 11px; line-height: 1.6; margin-top: 6px; }
+    button {
+      padding: 8px 16px; border-radius: 8px; border: 1px solid #334155;
+      background: #1e293b; color: #e2e8f0; font-size: 13px; cursor: pointer;
+    }
+    button:hover { background: #334155; }
+    button.primary { background: linear-gradient(135deg, #0ea5e9, #0284c7); border-color: transparent; color: #fff; }
+    button.primary:hover { filter: brightness(1.1); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    input {
+      width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid #334155;
+      background: #0b1220; color: #e2e8f0; font-size: 13px; font-family: ui-monospace, Menlo, monospace;
+    }
+    .version-item {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 9px 12px; border: 1px solid #1e293b; border-radius: 8px; margin-bottom: 8px;
+      background: rgba(30, 41, 59, 0.4);
+    }
+    .version-item .v { font-weight: 600; font-size: 13px; }
+    .version-item .n { color: #94a3b8; font-size: 11px; margin-top: 2px; }
+    .tag { font-size: 10px; padding: 2px 8px; border-radius: 20px; background: #0e7490; color: #a5f3fc; }
+    .tag.current { background: #1e293b; color: #64748b; }
+    .tag.latest { background: #065f46; color: #6ee7b7; }
+    #status { min-height: 20px; font-size: 13px; margin: 4px 0 12px; color: #22d3ee; }
+    #status.err { color: #f87171; }
+    #status.ok { color: #34d399; }
+    #progressWrap { margin: 10px 0; height: 5px; border-radius: 3px; background: #1e293b; overflow: hidden; display: none; }
+    #bar { height: 100%; width: 0%; background: linear-gradient(90deg, #0ea5e9, #22d3ee); transition: width 0.3s; }
+    .section-title { font-size: 13px; color: #94a3b8; margin: 14px 0 8px; }
+    #versionList { display: none; }
+  </style>
+</head>
+<body>
+  <h1><span class="logo">DSH</span>设置 · 检查更新</h1>
+
+  <div class="card">
+    <div class="row"><span class="label">当前运行版本</span><span class="val" id="localVer">…</span></div>
+    <div class="row"><span class="label">App 内置版本</span><span class="val" id="bundledVer">…</span></div>
+    <div class="row"><span class="label">发布清单</span><span class="val" id="manifestUrl" style="max-width:240px;word-break:break-all;">…</span></div>
+    <div class="muted">版本清单即 GitHub 上的 release 发布文档（docs/dsh-versions.json），
+      仅支持更新到清单中<b>已发布</b>的版本。</div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <button class="primary" id="btnCheck" onclick="check()">检查更新</button>
+      <button id="btnLatest" onclick="updateLatest()" disabled>一键更新到最新版</button>
+    </div>
+    <div id="status"></div>
+    <div id="progressWrap"><div id="bar"></div></div>
+  </div>
+
+  <div id="versionList" class="card">
+    <div class="section-title">可用版本（发布清单）</div>
+    <div id="versions"></div>
+  </div>
+
+  <div class="card">
+    <div class="section-title" style="margin-top:0;">更新到指定版本</div>
+    <div class="row" style="gap:10px;">
+      <input id="verInput" placeholder="例如 0.1.0-rc.6（必须是已发布版本）" />
+      <button id="btnVer" onclick="updateTo()" disabled>更新</button>
+    </div>
+    <div class="muted">输入清单中存在的版本号即可升级/回退；不存在的版本会被拒绝。</div>
+  </div>
+
+  <script>
+    const invoke = (...args) => {
+      const t = window.__TAURI_INTERNALS__;
+      if (!t || typeof t.invoke !== 'function') return Promise.reject(new Error('no-ipc'));
+      return t.invoke(...args);
+    };
+    const $ = (id) => document.getElementById(id);
+    const status = (msg, cls) => { const el = $('status'); el.textContent = msg; el.className = cls || ''; };
+
+    let versions = [];
+
+    async function init() {
+      try {
+        const info = await invoke('get_update_info');
+        $('localVer').textContent = info.local_version;
+        $('bundledVer').textContent = info.bundled_version;
+        $('manifestUrl').textContent = info.manifest_url;
+      } catch (e) {
+        status('无法读取版本信息：' + e, 'err');
+      }
+    }
+
+    async function check() {
+      status('正在检查更新…');
+      $('btnCheck').disabled = true;
+      try {
+        versions = await invoke('check_updates');
+        renderVersions();
+        status(versions.length ? `发现 ${versions.length} 个已发布版本` : '清单为空', 'ok');
+        $('btnLatest').disabled = versions.length === 0;
+        $('btnVer').disabled = versions.length === 0;
+      } catch (e) {
+        status('检查更新失败：' + e, 'err');
+      } finally {
+        $('btnCheck').disabled = false;
+      }
+    }
+
+    function renderVersions() {
+      const box = $('versions');
+      box.innerHTML = '';
+      versions.forEach((v, i) => {
+        const cur = v.version === $('localVer').textContent;
+        const item = document.createElement('div');
+        item.className = 'version-item';
+        const tags = [cur ? '<span class="tag current">当前</span>' : '',
+                      i === 0 ? '<span class="tag latest">最新</span>' : ''].join(' ');
+        item.innerHTML = `<div><div class="v">${v.version} ${tags}</div>` +
+          (v.notes ? `<div class="n">${escapeHtml(v.notes)}</div>` : '') + `</div>`;
+        if (!cur) {
+          const btn = document.createElement('button');
+          btn.textContent = '更新到此版本';
+          btn.onclick = () => doUpdate(v.version);
+          item.appendChild(btn);
+        }
+        box.appendChild(item);
+      });
+      $('versionList').style.display = 'block';
+    }
+
+    function updateLatest() {
+      if (versions.length) doUpdate(versions[0].version);
+    }
+    function updateTo() {
+      const v = $('verInput').value.trim();
+      if (!v) { status('请输入版本号', 'err'); return; }
+      doUpdate(v);
+    }
+
+    async function doUpdate(version) {
+      status(`正在更新到 ${version} …`);
+      ['btnLatest','btnVer','btnCheck'].forEach(id => $(id).disabled = true);
+      $('progressWrap').style.display = 'block';
+      const poll = setInterval(async () => {
+        try {
+          const s = await invoke('get_status');
+          $('bar').style.width = (s.progress || 0) + '%';
+          if (s.state === 'error') { clearInterval(poll); status('更新失败：' + s.detail, 'err'); resetBtns(); }
+          if (s.state === 'ready') { clearInterval(poll); status(`更新完成，服务已就绪（端口 ${s.port}）`, 'ok'); resetBtns(); refresh(); }
+        } catch (e) {}
+      }, 800);
+      try {
+        await invoke('update_to', { version });
+      } catch (e) {
+        clearInterval(poll);
+        status('更新失败：' + e, 'err');
+        resetBtns();
+      }
+    }
+
+    function resetBtns() {
+      ['btnLatest','btnVer','btnCheck'].forEach(id => { const el = $(id); el.disabled = false; });
+      if (!versions.length) { $('btnLatest').disabled = true; $('btnVer').disabled = true; }
+    }
+    async function refresh() { await init(); if (versions.length) renderVersions(); }
+
+    function escapeHtml(s) { return s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+    init();
+  </script>
+</body>
+</html>

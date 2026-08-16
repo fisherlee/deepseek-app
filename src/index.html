@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DeepSeek Harness</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif;
+      background: linear-gradient(160deg, #0b1220 0%, #101a33 55%, #0d2b45 100%);
+      color: #e2e8f0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #app { text-align: center; max-width: 560px; padding: 40px; }
+    .logo {
+      width: 88px; height: 88px; margin: 0 auto 28px;
+      border-radius: 22px;
+      background: linear-gradient(135deg, #1e3a8a, #0ea5e9);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 34px; font-weight: 800; color: #fff;
+      box-shadow: 0 12px 40px rgba(14, 165, 233, 0.35);
+    }
+    h1 { font-size: 22px; font-weight: 600; margin-bottom: 10px; }
+    #detail { font-size: 14px; color: #94a3b8; line-height: 1.6; min-height: 22px; }
+    #progressWrap { margin: 24px auto 8px; width: 300px; height: 6px; border-radius: 3px; background: #1e293b; overflow: hidden; }
+    #bar { height: 100%; width: 0%; border-radius: 3px; background: linear-gradient(90deg, #0ea5e9, #22d3ee); transition: width 0.3s; }
+    .hidden { display: none !important; }
+    #actions { margin-top: 26px; display: flex; gap: 12px; justify-content: center; }
+    button {
+      padding: 9px 22px; border-radius: 10px; border: 1px solid #334155;
+      background: #1e293b; color: #e2e8f0; font-size: 14px; cursor: pointer;
+      transition: background 0.2s;
+    }
+    button:hover { background: #334155; }
+    button.primary { background: linear-gradient(135deg, #0ea5e9, #0284c7); border-color: transparent; color: #fff; }
+    button.primary:hover { filter: brightness(1.1); }
+    #log {
+      margin-top: 22px; max-height: 140px; overflow: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px; color: #64748b; text-align: left;
+      white-space: pre-wrap; word-break: break-all;
+      background: rgba(15, 23, 42, 0.6); border: 1px solid #1e293b;
+      border-radius: 10px; padding: 10px 12px;
+    }
+    #footer { margin-top: 28px; }
+    button.link {
+      padding: 6px 14px; border-radius: 8px; border: 1px solid #334155;
+      background: rgba(30, 41, 59, 0.6); color: #94a3b8; font-size: 12px; cursor: pointer;
+    }
+    button.link:hover { color: #e2e8f0; background: #334155; }
+    .spinner {
+      width: 26px; height: 26px; margin: 22px auto 0;
+      border: 3px solid #1e293b; border-top-color: #0ea5e9;
+      border-radius: 50%; animation: spin 0.9s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div class="logo">DSH</div>
+    <h1 id="title">DeepSeek Harness</h1>
+    <div id="spinner" class="spinner"></div>
+    <p id="detail">正在启动…</p>
+    <div id="progressWrap" class="hidden"><div id="bar"></div></div>
+    <div id="actions" class="hidden">
+      <button class="primary" onclick="doRetry()">重试</button>
+      <button onclick="doLogs()">打开日志</button>
+      <button onclick="doQuit()">退出</button>
+    </div>
+    <pre id="log" class="hidden"></pre>
+    <div id="footer">
+      <button class="link" onclick="doSettings()">设置 · 检查更新</button>
+    </div>
+  </div>
+
+  <script>
+    const invoke = (...args) => {
+      const t = window.__TAURI_INTERNALS__;
+      if (!t || typeof t.invoke !== 'function') return Promise.reject(new Error('no-ipc'));
+      return t.invoke(...args);
+    };
+
+    function render(s) {
+      const title = document.getElementById('title');
+      const detail = document.getElementById('detail');
+      const spinner = document.getElementById('spinner');
+      const pw = document.getElementById('progressWrap');
+      const bar = document.getElementById('bar');
+      const actions = document.getElementById('actions');
+      const log = document.getElementById('log');
+
+      detail.textContent = s.detail || '';
+      spinner.classList.toggle('hidden', s.state !== 'starting');
+      pw.classList.toggle('hidden', s.state !== 'preparing');
+      bar.style.width = (s.progress || 0) + '%';
+      actions.classList.toggle('hidden', s.state !== 'error');
+
+      if (s.state === 'ready') {
+        title.textContent = '已就绪';
+        detail.textContent = '正在打开界面…';
+        spinner.classList.add('hidden');
+      } else if (s.state === 'error') {
+        title.textContent = '出错了';
+        spinner.classList.add('hidden');
+      } else {
+        title.textContent = s.state === 'preparing' ? '首次启动：准备运行环境' : 'DeepSeek Harness';
+      }
+
+      if (s.log_tail) {
+        log.textContent = s.log_tail;
+        log.classList.remove('hidden');
+      }
+    }
+
+    async function poll() {
+      try {
+        const s = await invoke('get_status');
+        render(s);
+      } catch (e) {
+        document.getElementById('detail').textContent =
+          '请通过 DeepSeek Harness App 打开本页面（当前不在 App 环境中）。';
+      }
+      setTimeout(poll, 500);
+    }
+
+    function doRetry() { invoke('retry').catch(() => {}); }
+    function doLogs() { invoke('open_logs').catch(() => {}); }
+    function doQuit() { invoke('quit_app').catch(() => {}); }
+    function doSettings() { invoke('open_settings').catch(() => {}); }
+
+    poll();
+  </script>
+</body>
+</html>

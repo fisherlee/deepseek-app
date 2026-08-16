@@ -1,0 +1,16 @@
+{
+  "channel": "release",
+  "updatedAt": "2026-08-16T00:00:00.000Z",
+  "versions": [
+    {
+      "version": "0.1.0-rc.6",
+      "notes": "首个内置版本（随 App 内置的 dsh）",
+      "tarballs": {
+        "darwin-arm64": {
+          "url": "https://github.com/fisherlee/deepseek-app/releases/download/dsh-0.1.0-rc.6/dsh-0.1.0-rc.6-darwin-arm64.tar.gz",
+          "sha256": "1f8ff67e21f66a4901ddf05f8104392f1cfbd0411248c4233f114b55ae9ac854"
+        }
+      }
+    }
+  ]
+}
